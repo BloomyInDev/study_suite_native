@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Dark window in dark mode: no white flash before Compose or the WebView
+         paints, and the WebView reports prefers-color-scheme: dark. -->
+    <style name="Theme.StudySuite" parent="android:Theme.Material.NoActionBar" />
+</resources>
