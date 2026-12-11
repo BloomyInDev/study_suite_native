@@ -2,6 +2,8 @@ package dev.bastienluben.studysuite
 
 import android.content.Context
 import androidx.core.content.edit
+import dev.bastienluben.studysuite.pill.Pill
+import dev.bastienluben.studysuite.pill.SyncWorker
 
 /**
  * The signed-in account, kept in app-private storage.
@@ -32,4 +34,11 @@ class Session(context: Context) {
         const val KEY_TOKEN = "token"
         const val KEY_USER = "user"
     }
+}
+
+/** Everything signing out drops: the session, the pill, its alarm, cache and sync. */
+fun signOut(context: Context) {
+    Session(context).clear()
+    Pill.reset(context)
+    SyncWorker.cancel(context)
 }

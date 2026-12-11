@@ -52,8 +52,10 @@ android {
         release {
             signingConfigs.findByName("common")?.let { signingConfig = it }
             optimization {
+                // Whole app. The template's packageScope (androidx, kotlin, kotlinx
+                // only) moved a kotlin.text class away from a package-private
+                // subclass: IllegalAccessError at launch, in WorkManager's init.
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
@@ -79,6 +81,8 @@ dependencies {
     implementation(libs.androidx.browser)
     implementation(libs.androidx.webkit)
     implementation(libs.okhttp)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.core.splashscreen)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

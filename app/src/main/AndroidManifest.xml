@@ -3,6 +3,19 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 Live Update: the status bar pill. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Exact alarms at each course boundary. USE_EXACT_ALARM is granted on install
+         from Android 13; on 12 the app asks for SCHEDULE_EXACT_ALARM (on by default). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lets the settings screen ask to be left out of battery optimisation, which
+         is what keeps OEM task killers (Samsung, Xiaomi...) off the alarms. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:allowBackup="true"
@@ -18,7 +31,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:label="@string/app_name"
-            android:theme="@style/Theme.StudySuite"
+            android:theme="@style/Theme.StudySuite.Starting"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -40,6 +54,26 @@
                     android:host="${appLinkHost}"
                     android:path="/app/callback" />
             </intent-filter>
+
+            <!-- The site's pages open in the app (Discord links, the pill, shortcuts).
+                 Listed one by one rather than the whole host: /api, /auth and
+                 /login must stay with the browser. Verified by the same
+                 assetlinks.json as the callback. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" android:host="${appLinkHost}" />
+                <data android:path="/" />
+                <data android:pathPrefix="/planning" />
+                <data android:pathPrefix="/homework" />
+                <data android:pathPrefix="/teachers" />
+                <data android:pathPrefix="/rooms" />
+                <data android:pathPrefix="/groups" />
+                <data android:pathPrefix="/profile" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -47,6 +81,23 @@
             android:exported="false"
             android:label="Réglages"
             android:theme="@style/Theme.StudySuite" />
+
+        <receiver
+            android:name=".pill.PillAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Everything that wipes or shifts alarms: reschedule from the cache. -->
+        <receiver
+            android:name=".pill.SystemEventsReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

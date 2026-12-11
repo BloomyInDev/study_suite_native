@@ -10,3 +10,7 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# Room builds WorkManager's database by reflection (WorkDatabase_Impl's no-arg
+# constructor); WorkManager 2.10's own rules do not keep it under R8 full mode,
+# and the app died at launch in androidx.startup.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
