@@ -87,17 +87,19 @@ object Pill {
     private fun upcoming(context: Context, c: Course, now: Long): Notification =
         builder(context, c, until = c.start, now = now)
             .setContentText(listOfNotNull("Commence à ${clock.format(Instant.ofEpochMilli(c.start))}", room(c)).joinToString(" · "))
-            .apply {
-                // The pill says where to go; the countdown is in the notification.
-                if (Build.VERSION.SDK_INT >= 36) room(c)?.let { setShortCriticalText(it) }
-            }
+            .chip(PillPrefs(context).chipText(c, ongoing = false))
             .build()
 
     private fun ongoing(context: Context, c: Course, now: Long): Notification =
         builder(context, c, until = c.end, now = now)
             .setContentText(listOfNotNull(room(c), "jusqu'à ${clock.format(Instant.ofEpochMilli(c.end))}").joinToString(" · "))
-            // No short text: the pill shows the countdown to the end.
+            .chip(PillPrefs(context).chipText(c, ongoing = true))
             .build()
+
+    /** The chip's text; without one, it shows the countdown. See [ChipMode]. */
+    private fun Notification.Builder.chip(text: String?): Notification.Builder = apply {
+        if (Build.VERSION.SDK_INT >= 36 && text != null) setShortCriticalText(text)
+    }
 
     private fun room(c: Course) = c.rooms.takeIf { it.isNotEmpty() }?.joinToString(", ")
 

@@ -21,6 +21,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -31,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,12 +41,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.bastienluben.studysuite.pill.CHIP_KEYS
+import dev.bastienluben.studysuite.pill.ChipMode
+import dev.bastienluben.studysuite.pill.Course
 import dev.bastienluben.studysuite.pill.Pill
 import dev.bastienluben.studysuite.pill.PillPrefs
 import dev.bastienluben.studysuite.pill.SyncWorker
+import dev.bastienluben.studysuite.pill.Timetable
+import dev.bastienluben.studysuite.pill.chipDrawsCountdown
 import dev.bastienluben.studysuite.ui.theme.StudySuiteTheme
 import org.json.JSONObject
 
@@ -105,6 +115,10 @@ class SettingsActivity : ComponentActivity() {
                                 }
                             },
                         )
+                        ChipTextSetting(prefs, onChanged = {
+                            Pill.refresh(this@SettingsActivity)
+                            tick++
+                        })
                         Item(
                             title = "Tester la pastille",
                             subtitle = "Un faux cours qui commence dans 2 minutes",
@@ -182,6 +196,90 @@ class SettingsActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Auto / countdown / custom, and in custom the two templates with a preview
+     * rendered from the next cached course.
+     */
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun ChipTextSetting(prefs: PillPrefs, onChanged: () -> Unit) {
+        val modes = listOf(ChipMode.AUTO to "Auto", ChipMode.COUNTDOWN to "Compte à rebours", ChipMode.CUSTOM to "Personnalisé")
+        // Compose state, not just the pref: this composable is skipped when its
+        // caller recomposes (same arguments), so a pref read alone would not redraw.
+        var current by remember { mutableStateOf(prefs.chipMode) }
+        ListItem(
+            headlineContent = { Text("Texte de la pastille") },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        modes.forEach { (mode, label) ->
+                            FilterChip(
+                                selected = current == mode,
+                                onClick = {
+                                    current = mode
+                                    prefs.chipMode = mode
+                                    onChanged()
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    when (current) {
+                        ChipMode.AUTO -> Text(
+                            if (chipDrawsCountdown) "Sur ce téléphone : la salle avant le cours, le compte à rebours pendant"
+                            else "Sur ce téléphone (Xiaomi) : la salle avant le cours, la salle et l'heure de fin pendant"
+                        )
+                        ChipMode.COUNTDOWN -> Text("La salle avant le cours, le compte à rebours pendant")
+                        ChipMode.CUSTOM -> ChipTemplates(prefs, onChanged)
+                    }
+                }
+            },
+        )
+    }
+
+    @Composable
+    private fun ChipTemplates(prefs: PillPrefs, onChanged: () -> Unit) {
+        var before by remember { mutableStateOf(prefs.templateBefore) }
+        var during by remember { mutableStateOf(prefs.templateDuring) }
+        val now = System.currentTimeMillis()
+        val sample = remember {
+            Timetable.cached(this).firstOrNull { it.end > now }
+                ?: Course("preview", "Qualité de développement", now, now + 3_600_000, listOf("K014"))
+        }
+        OutlinedTextField(
+            value = before,
+            onValueChange = {
+                before = it
+                prefs.templateBefore = it
+                onChanged()
+            },
+            label = { Text("Avant le cours") },
+            placeholder = { Text("Vide : la salle") },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = during,
+            onValueChange = {
+                during = it
+                prefs.templateDuring = it
+                onChanged()
+            },
+            label = { Text("Pendant le cours") },
+            placeholder = { Text("Vide : le compte à rebours") },
+            singleLine = true,
+        )
+        Text("Clés : ${CHIP_KEYS.joinToString(" ")}")
+        val shownBefore = prefs.chipText(sample, ongoing = false) ?: "rien"
+        val shownDuring = prefs.chipText(sample, ongoing = true) ?: "compte à rebours"
+        Text("Aperçu (${sample.title}) : « $shownBefore », puis « $shownDuring »")
+        if (chipDrawsCountdown) {
+            Text(
+                "Ce téléphone coupe la pastille vers 7 caractères.",
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 

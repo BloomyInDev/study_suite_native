@@ -22,6 +22,25 @@ class PillPrefs(context: Context) {
         get() = JSONArray(prefs.getString("hiddenTitles", "[]")).let { a -> List(a.length()) { a.getString(it) } }
         set(value) = prefs.edit { putString("hiddenTitles", JSONArray(value).toString()) }
 
+    /** What the status bar chip shows; see [ChipMode]. */
+    var chipMode: ChipMode
+        get() = runCatching { ChipMode.valueOf(prefs.getString("chipMode", null)!!) }.getOrDefault(ChipMode.AUTO)
+        set(value) = prefs.edit { putString("chipMode", value.name) }
+
+    /** [ChipMode.CUSTOM]'s template before the course. */
+    var templateBefore: String
+        get() = prefs.getString("templateBefore", DEFAULT_TEMPLATE_BEFORE)!!
+        set(value) = prefs.edit { putString("templateBefore", value) }
+
+    /** [ChipMode.CUSTOM]'s template during the course. */
+    var templateDuring: String
+        get() = prefs.getString("templateDuring", DEFAULT_TEMPLATE_DURING)!!
+        set(value) = prefs.edit { putString("templateDuring", value) }
+
+    /** The chip's short text for [course] with these settings, or null for none. */
+    fun chipText(course: Course, ongoing: Boolean): String? =
+        chipText(chipMode, ongoing, course, templateBefore, templateDuring)
+
     var lastSyncAt: Long
         get() = prefs.getLong("lastSyncAt", 0)
         set(value) = prefs.edit { putLong("lastSyncAt", value) }
