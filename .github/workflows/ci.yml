@@ -1,0 +1,62 @@
+name: CI
+
+# Every push to master and every PR: unit tests and a release build. On master the
+# APK is signed with the common key (installs over any other build, App Links
+# work) and kept as an artifact, named after its dev version (1.2.1-dev.5+abc1234).
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tags and commit count give the version
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      # PRs build unsigned: secrets are not given to them, and R8 still runs.
+      - name: Release build
+        env:
+          KEYSTORE_BASE64: ${{ github.event_name == 'push' && secrets.STUDYSUITE_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.STUDYSUITE_KEYSTORE_PASSWORD || '' }}
+        run: .github/scripts/build-release.sh
+
+      - name: Name the APK
+        if: github.event_name == 'push'
+        id: apk
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          version=$("$aapt2" dump badging app/build/outputs/apk/release/app-release.apk \
+            | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          echo "name=StudySuite-$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: app/build/reports/tests/

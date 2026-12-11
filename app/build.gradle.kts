@@ -15,6 +15,32 @@ val baseUrl = (findProperty("studysuite.baseUrl") as String).trimEnd('/')
 // and can be installed over the previous one. Without it, the SDK's debug key.
 val keystorePath = findProperty("studysuite.keystore.path") as String?
 
+// The version comes from git, the same locally and in CI:
+// - on a tag v1.2.0 with a clean tree: 1.2.0 (a release, see release.yml);
+// - 5 commits after it: 1.2.1-dev.5+abc1234, named after the next patch so it
+//   sorts between the two releases;
+// - with uncommitted changes: the same with -dirty.
+// versionCode is the commit count: it grows with every commit on master, so each
+// build installs over the previous one, dev or release. Needs the full history
+// (CI checks out with fetch-depth 0). Outside a git checkout: 1.0, code 1.
+fun git(vararg args: String): String? = runCatching {
+    providers.exec {
+        commandLine("git", *args)
+        isIgnoreExitValue = true
+    }.run { if (result.get().exitValue == 0) standardOutput.asText.get().trim() else null }
+}.getOrNull()
+
+val gitCommits = git("rev-list", "--count", "HEAD")?.toIntOrNull()
+val gitVersionName = gitCommits?.let {
+    val tag = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+    val (major, minor, patch) = (tag ?: "v0.0.0").removePrefix("v").split('.').map(String::toInt)
+    val sinceTag = git("rev-list", "--count", if (tag != null) "$tag..HEAD" else "HEAD")!!.toInt()
+    val dirty = !git("status", "--porcelain").isNullOrEmpty()
+    if (sinceTag == 0 && !dirty) "$major.$minor.$patch"
+    else "$major.$minor.${patch + 1}-dev.$sinceTag+${git("rev-parse", "--short", "HEAD")}" +
+        if (dirty) "-dirty" else ""
+}
+
 android {
     namespace = "dev.bastienluben.studysuite"
     compileSdk {
@@ -25,8 +51,8 @@ android {
         applicationId = "dev.bastienluben.studysuite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = gitCommits ?: 1
+        versionName = gitVersionName ?: "1.0"
 
         buildConfigField("String", "BASE_URL", "\"$baseUrl\"")
         manifestPlaceholders["appLinkHost"] = URI(baseUrl).host
